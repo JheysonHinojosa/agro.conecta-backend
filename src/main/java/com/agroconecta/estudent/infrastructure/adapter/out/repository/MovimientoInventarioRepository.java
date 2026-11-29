@@ -8,6 +8,10 @@ import java.util.List;
 
 public interface MovimientoInventarioRepository extends JpaRepository<MovimientoInventarioEntity, Long> {
 
+    List<MovimientoInventarioEntity> findByPedidoIdPedidoAndTipoMovimientoCodigo(Long idPedido, String codigo);
+
+    List<MovimientoInventarioEntity> findByPedidoIdPedidoAndObservacionStartingWith(Long idPedido, String prefijo);
+
     @Query("""
            select m from MovimientoInventarioEntity m
            join fetch m.inventario
