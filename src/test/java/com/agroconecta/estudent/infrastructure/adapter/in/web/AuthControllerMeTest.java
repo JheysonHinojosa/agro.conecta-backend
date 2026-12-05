@@ -2,6 +2,7 @@ package com.agroconecta.estudent.infrastructure.adapter.in.web;
 
 import com.agroconecta.estudent.application.dto.response.AuthLoginResponse;
 import com.agroconecta.estudent.application.dto.response.AuthMeResponse;
+import com.agroconecta.estudent.application.exception.UnsupportedRoleException;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ParRolEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.UsuarioEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.UsuarioRepository;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
@@ -116,11 +118,12 @@ class AuthControllerMeTest {
     @Test
     void loginAcceptsAllSupportedRolesAndReturnsTheirRealNames() {
         List<String> codes = List.of("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA");
-        List<String> names = List.of("Administrador", "Operador", "Comprador", "Analista");
+        List<String> storedNames = List.of("Administrador", "Operador de acopio", "Comprador", "Analista");
+        List<String> displayNames = List.of("Administrador", "Operador", "Comprador", "Analista");
 
         for (int i = 0; i < codes.size(); i++) {
             String roleCode = codes.get(i);
-            String roleName = names.get(i);
+            String roleName = storedNames.get(i);
             ParRolEntity rol = new ParRolEntity();
             rol.setCodigo(roleCode);
             rol.setNombre(roleName);
@@ -143,7 +146,8 @@ class AuthControllerMeTest {
             ).getBody();
 
             assertNotNull(response);
-            assertEquals(roleName, response.user().rol());
+            assertEquals(displayNames.get(i), response.user().rol());
+            assertEquals(roleName, user.getRol().getNombre());
             assertEquals(codes.get(i), SecurityContextHolder.getContext().getAuthentication()
                     .getAuthorities().stream()
                     .filter(authority -> authority.getAuthority().equals(roleCode))
@@ -154,10 +158,12 @@ class AuthControllerMeTest {
     }
 
     @Test
-    void meReturnsRealRoleNameForBuyerAndAnalyst() {
+    void meReturnsCanonicalRoleNameForEverySupportedRole() {
         for (String[] role : List.of(
-                new String[]{"COMPRADOR", "Comprador"},
-                new String[]{"ANALISTA", "Analista"})) {
+                new String[]{"ADMINISTRADOR", "Administrador", "Administrador"},
+                new String[]{"OPERADOR", "Operador de acopio", "Operador"},
+                new String[]{"COMPRADOR", "Comprador", "Comprador"},
+                new String[]{"ANALISTA", "Analista", "Analista"})) {
             MockHttpServletRequest request = new MockHttpServletRequest();
             MockHttpSession session = new MockHttpSession();
             session.setAttribute("CSRF_TOKEN", "csrf-" + role[0]);
@@ -179,7 +185,29 @@ class AuthControllerMeTest {
             ResponseEntity<AuthMeResponse> response = authController.me(request);
 
             assertTrue(response.getBody().authenticated());
-            assertEquals(role[1], response.getBody().user().rol());
+            assertEquals(role[2], response.getBody().user().rol());
+            assertEquals(role[1], user.getRol().getNombre());
         }
+    }
+
+    @Test
+    void loginRejectsUnsupportedRoleWithClearForbiddenMessage() {
+        ParRolEntity rol = new ParRolEntity();
+        rol.setCodigo("SUPERVISOR");
+        rol.setNombre("Supervisor");
+        UsuarioEntity user = new UsuarioEntity();
+        user.setUsername("supervisor");
+        user.setPasswordHash("hash");
+        user.setActivo(true);
+        user.setRol(rol);
+        when(usuarioRepository.findByUsername("supervisor")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("clave", "hash")).thenReturn(true);
+
+        UnsupportedRoleException exception = assertThrows(UnsupportedRoleException.class,
+                () -> authController.login(
+                        new com.agroconecta.estudent.application.dto.request.AuthLoginRequest("supervisor", "clave"),
+                        new MockHttpServletRequest()));
+
+        assertTrue(exception.getMessage().contains("SUPERVISOR"));
     }
 }

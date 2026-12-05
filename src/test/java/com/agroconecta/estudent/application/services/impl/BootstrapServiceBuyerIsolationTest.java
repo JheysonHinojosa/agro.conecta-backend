@@ -105,11 +105,41 @@ class BootstrapServiceBuyerIsolationTest {
         assertTrue(response.usuarios().isEmpty());
     }
 
+    @Test
+    void obtenerSnapshotDevuelveNombresDeRolCanonicosSinCambiarLosAlmacenados() {
+        List<UsuarioEntity> usuarios = List.of(
+                usuario("administrador", "ADMINISTRADOR", "Administrador"),
+                usuario("operador", "OPERADOR", "Operador de acopio"),
+                usuario("comprador", "COMPRADOR", "Comprador"),
+                usuario("analista", "ANALISTA", "Analista")
+        );
+        when(usuarioRepository.findAllConRol()).thenReturn(usuarios);
+        var authentication = new UsernamePasswordAuthenticationToken(
+                "analista", null, List.of(new SimpleGrantedAuthority("ANALISTA")));
+
+        BootstrapResponse response = service.obtenerSnapshot(authentication);
+
+        assertEquals(List.of("Administrador", "Operador", "Comprador", "Analista"),
+                response.usuarios().stream().map(BootstrapResponse.UsuarioBootstrapDto::rol).toList());
+        assertEquals("Operador de acopio", usuarios.get(1).getRol().getNombre());
+    }
+
     private CompradorEntity comprador(Long id) {
         CompradorEntity comprador = new CompradorEntity();
         comprador.setIdComprador(id);
         comprador.setNombreRazonSocial("Comprador " + id);
         comprador.setActivo(true);
         return comprador;
+    }
+
+    private UsuarioEntity usuario(String username, String roleCode, String storedRoleName) {
+        ParRolEntity role = new ParRolEntity();
+        role.setCodigo(roleCode);
+        role.setNombre(storedRoleName);
+        UsuarioEntity usuario = new UsuarioEntity();
+        usuario.setUsername(username);
+        usuario.setActivo(true);
+        usuario.setRol(role);
+        return usuario;
     }
 }

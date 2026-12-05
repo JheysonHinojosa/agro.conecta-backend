@@ -4,6 +4,7 @@ import com.agroconecta.estudent.application.dto.request.AuthLoginRequest;
 import com.agroconecta.estudent.application.dto.response.AuthLoginResponse;
 import com.agroconecta.estudent.application.dto.response.AuthMeResponse;
 import com.agroconecta.estudent.application.dto.response.AuthUserResponse;
+import com.agroconecta.estudent.application.services.RoleDisplayNameResolver;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.UsuarioEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.UsuarioRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,7 +28,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -37,9 +37,6 @@ import java.util.UUID;
 public class AuthController {
 
     private static final String ERROR_CREDENCIALES = "Usuario o contraseña incorrectos.";
-    private static final Set<String> ROLES_SOPORTADOS =
-            Set.of("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA");
-
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -70,10 +67,7 @@ public class AuthController {
                 ? user.getRol().getCodigo().trim().toUpperCase(Locale.ROOT)
                 : "";
 
-        if (!ROLES_SOPORTADOS.contains(rolCodigo) || user.getRol().getNombre() == null) {
-            log.warn("Login denegado: rol {} no autorizado para esta plataforma", rolCodigo);
-            throw new BadCredentialsException(ERROR_CREDENCIALES);
-        }
+        String displayRol = RoleDisplayNameResolver.fromCode(rolCodigo);
 
         // Crear/cambiar id de sesión para prevenir Session Fixation
         HttpSession session = httpRequest.getSession(true);
@@ -99,8 +93,6 @@ public class AuthController {
         // Actualizar último acceso
         user.setUltimoAcceso(OffsetDateTime.now());
         usuarioRepository.save(user);
-
-        String displayRol = user.getRol().getNombre();
 
         log.info("Login exitoso para usuario: {} con rol: {}", user.getUsername(), displayRol);
 
@@ -140,10 +132,7 @@ public class AuthController {
         String rolCodigo = (user.getRol() != null && user.getRol().getCodigo() != null)
                 ? user.getRol().getCodigo().trim().toUpperCase(Locale.ROOT)
                 : "";
-        if (!ROLES_SOPORTADOS.contains(rolCodigo) || user.getRol().getNombre() == null) {
-            return ResponseEntity.ok(AuthMeResponse.unauthenticated());
-        }
-        String displayRol = user.getRol().getNombre();
+        String displayRol = RoleDisplayNameResolver.fromCode(rolCodigo);
 
         return ResponseEntity.ok(AuthMeResponse.authenticated(
                 new AuthUserResponse(user.getIdUsuario(), user.getUsername(), displayRol),

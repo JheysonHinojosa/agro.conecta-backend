@@ -1,6 +1,7 @@
 package com.agroconecta.estudent.config;
 
 import com.agroconecta.estudent.application.exception.FieldValidationException;
+import com.agroconecta.estudent.application.exception.UnsupportedRoleException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +32,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> forbidden(AccessDeniedException ex, HttpServletRequest req) {
-        return build(HttpStatus.FORBIDDEN, "No tienes permiso para esta operación.", req, null);
+        String message = ex instanceof UnsupportedRoleException
+                ? ex.getMessage()
+                : "No tienes permiso para esta operación.";
+        return build(HttpStatus.FORBIDDEN, message, req, null);
     }
 
     @ExceptionHandler({EntityNotFoundException.class, NoResourceFoundException.class, NoHandlerFoundException.class})

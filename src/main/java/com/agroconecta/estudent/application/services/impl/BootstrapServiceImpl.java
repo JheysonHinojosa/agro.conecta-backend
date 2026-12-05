@@ -3,6 +3,7 @@ package com.agroconecta.estudent.application.services.impl;
 import com.agroconecta.estudent.application.dto.response.BootstrapResponse;
 import com.agroconecta.estudent.application.dto.response.BootstrapResponse.*;
 import com.agroconecta.estudent.application.services.BootstrapService;
+import com.agroconecta.estudent.application.services.RoleDisplayNameResolver;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.*;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -269,7 +270,8 @@ public class BootstrapServiceImpl implements BootstrapService {
                             u.getComprador() != null ? u.getComprador().getIdComprador() : null,
                             u.getUsername(),
                             u.getEmail(),
-                            u.getRol() != null ? u.getRol().getNombre() : null
+                            RoleDisplayNameResolver.fromCode(
+                                    u.getRol() != null ? u.getRol().getCodigo() : null)
                     ))
                     .toList();
         }

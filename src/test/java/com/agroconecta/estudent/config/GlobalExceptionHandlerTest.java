@@ -1,6 +1,7 @@
 package com.agroconecta.estudent.config;
 
 import com.agroconecta.estudent.application.exception.FieldValidationException;
+import com.agroconecta.estudent.application.exception.UnsupportedRoleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,19 @@ class GlobalExceptionHandlerTest {
         assertEquals("Forbidden", body.get("error"));
         assertEquals("No tienes permiso para esta operación.", body.get("message"));
         assertEquals("/api/usuario", body.get("path"));
+    }
+
+    @Test
+    @DisplayName("Código de rol no soportado devuelve HTTP 403 con mensaje claro")
+    void unsupportedRoleException_devuelve403ConMensajeEspecifico() {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/auth/me");
+        UnsupportedRoleException ex = new UnsupportedRoleException("SUPERVISOR");
+
+        ResponseEntity<Map<String, Object>> response = handler.forbidden(ex, req);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertEquals(ex.getMessage(), response.getBody().get("message"));
+        assertEquals("/api/auth/me", response.getBody().get("path"));
     }
 
     @Test
