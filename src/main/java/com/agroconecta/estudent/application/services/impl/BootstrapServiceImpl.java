@@ -48,6 +48,9 @@ public class BootstrapServiceImpl implements BootstrapService {
     public BootstrapResponse obtenerSnapshot(Authentication authentication) {
         log.info("Generando snapshot de bootstrap para usuario: {}",
                 authentication != null ? authentication.getName() : "anónimo");
+        boolean esComprador = tieneRol(authentication, "COMPRADOR");
+        boolean esAnalista = tieneRol(authentication, "ANALISTA");
+        Long idCompradorAutenticado = esComprador ? obtenerIdComprador(authentication) : null;
 
         // 1. Países
         List<PaisBootstrapDto> paises = parPaisRepository.findAllConMoneda()
@@ -179,6 +182,8 @@ public class BootstrapServiceImpl implements BootstrapService {
 
         List<PedidoBootstrapDto> pedidos = pedidoRepository.findAllConRelaciones()
                 .stream()
+                .filter(p -> !esComprador || p.getComprador() != null
+                        && idCompradorAutenticado.equals(p.getComprador().getIdComprador()))
                 .map(p -> new PedidoBootstrapDto(
                         p.getIdPedido(),
                         p.getCodigoPedido(),
@@ -196,6 +201,8 @@ public class BootstrapServiceImpl implements BootstrapService {
         // 10. Reseñas
         List<ResenaBootstrapDto> resenas = resenaLoteRepository.findAllConRelaciones()
                 .stream()
+                .filter(r -> !esComprador || r.getComprador() != null
+                        && idCompradorAutenticado.equals(r.getComprador().getIdComprador()))
                 .map(r -> new ResenaBootstrapDto(
                         r.getIdResena(),
                         r.getLote() != null ? r.getLote().getIdLote() : null,
@@ -236,22 +243,33 @@ public class BootstrapServiceImpl implements BootstrapService {
                 })
                 .toList();
 
-        // 12. Usuarios: Solo visibles para ADMINISTRADOR. El OPERADOR recibe array vacío []
+        if (esComprador) {
+            compradores = compradores.stream()
+                    .filter(comprador -> idCompradorAutenticado.equals(comprador.id_comprador()))
+                    .toList();
+            productores = List.of();
+            inventario = List.of();
+            lotes = List.of();
+            sensores = List.of();
+        }
+
+        // Usuarios: visibles para ADMINISTRADOR y ANALISTA; otros roles reciben array vacío.
         boolean esAdmin = authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equalsIgnoreCase("ADMINISTRADOR")
                         || a.getAuthority().equalsIgnoreCase("ROLE_ADMINISTRADOR"));
 
         List<UsuarioBootstrapDto> usuarios = List.of();
-        if (esAdmin) {
+        if (esAdmin || esAnalista) {
             usuarios = usuarioRepository.findAllConRol()
                     .stream()
                     .filter(UsuarioEntity::isActivo)
                     .map(u -> new UsuarioBootstrapDto(
                             u.getIdUsuario(),
+                            u.getRol() != null ? u.getRol().getIdRol() : null,
+                            u.getComprador() != null ? u.getComprador().getIdComprador() : null,
                             u.getUsername(),
                             u.getEmail(),
-                            u.getRol() != null && "ADMINISTRADOR".equalsIgnoreCase(u.getRol().getCodigo())
-                                    ? "Administrador" : "Operador"
+                            u.getRol() != null ? u.getRol().getNombre() : null
                     ))
                     .toList();
         }
@@ -270,5 +288,19 @@ public class BootstrapServiceImpl implements BootstrapService {
                 sensores,
                 usuarios
         );
+    }
+
+    private boolean tieneRol(Authentication authentication, String codigo) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equalsIgnoreCase(codigo)
+                        || authority.getAuthority().equalsIgnoreCase("ROLE_" + codigo));
+    }
+
+    private Long obtenerIdComprador(Authentication authentication) {
+        return usuarioRepository.findByUsernameWithComprador(authentication.getName())
+                .filter(usuario -> usuario.getComprador() != null)
+                .map(usuario -> usuario.getComprador().getIdComprador())
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException(
+                        "Comprador autenticado no encontrado"));
     }
 }

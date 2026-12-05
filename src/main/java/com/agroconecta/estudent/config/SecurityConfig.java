@@ -10,6 +10,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -69,12 +70,40 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Permitir preflight OPTIONS libremente
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Endpoints públicos
-                        .requestMatchers("/api/auth/login", "/api/auth/me", "/actuator/health").permitAll()
-                        // Gestión de usuarios: EXCLUSIVA para ADMINISTRADOR
+                        // El login sigue público, pero un Analista autenticado no puede usar POST
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login")
+                        .access((authentication, context) -> new AuthorizationDecision(
+                                authentication.get().getAuthorities().stream()
+                                        .noneMatch(authority -> "ANALISTA".equals(authority.getAuthority())
+                                                || "ROLE_ANALISTA".equals(authority.getAuthority()))))
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me", "/actuator/health").permitAll()
+                        // Cerrar sesión es una operación de sesión permitida para los cuatro roles
+                        .requestMatchers(HttpMethod.POST, "/api/auth/logout")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA",
+                                "ROLE_ADMINISTRADOR", "ROLE_OPERADOR", "ROLE_COMPRADOR", "ROLE_ANALISTA")
+                        // Gestión de usuarios: exclusiva para ADMINISTRADOR
                         .requestMatchers("/api/usuario/**").hasAnyAuthority("ADMINISTRADOR", "ROLE_ADMINISTRADOR")
-                        // Todos los demás endpoints bajo /api/: acceso para ADMINISTRADOR u OPERADOR
-                        .requestMatchers("/api/**").hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "ROLE_ADMINISTRADOR", "ROLE_OPERADOR")
+                        // COMPRADOR: lectura de datos necesarios y únicamente sus recursos transaccionales
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/par-*", "/api/producto/**", "/api/lote/**",
+                                "/api/inventario/**", "/api/bootstrap",
+                                "/api/pedido/**", "/api/pedido-operacion/**",
+                                "/api/detalle-pedido/**", "/api/historial-estado-pedido/**",
+                                "/api/resena-lote/**")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA",
+                                "ROLE_ADMINISTRADOR", "ROLE_OPERADOR", "ROLE_COMPRADOR", "ROLE_ANALISTA")
+                        // ANALISTA: lectura de cualquier GET salvo usuarios (regla exclusiva anterior)
+                        .requestMatchers(HttpMethod.GET, "/api/**")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "ANALISTA",
+                                "ROLE_ADMINISTRADOR", "ROLE_OPERADOR", "ROLE_ANALISTA")
+                        .requestMatchers(HttpMethod.POST, "/api/pedido-operacion", "/api/resena-lote")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "COMPRADOR",
+                                "ROLE_ADMINISTRADOR", "ROLE_OPERADOR", "ROLE_COMPRADOR")
+                        // ADMINISTRADOR y OPERADOR conservan acceso completo al resto de la API
+                        .requestMatchers("/api/**")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "ROLE_ADMINISTRADOR", "ROLE_OPERADOR")
+                        // Denegar cualquier otra ruta API/método a Comprador, Analista u otros roles
+                        .requestMatchers("/api/**").denyAll()
                         // Cualquier otra petición requiere autenticación
                         .anyRequest().authenticated()
                 )

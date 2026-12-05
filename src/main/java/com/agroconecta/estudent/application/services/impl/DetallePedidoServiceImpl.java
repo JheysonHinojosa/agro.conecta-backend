@@ -3,6 +3,7 @@ package com.agroconecta.estudent.application.services.impl;
 import com.agroconecta.estudent.application.dto.request.DetallePedidoRequest;
 import com.agroconecta.estudent.application.dto.response.DetallePedidoResponse;
 import com.agroconecta.estudent.application.services.DetallePedidoService;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.application.services.PedidoService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.DetallePedidoEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.LoteEntity;
@@ -31,6 +32,7 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
     private final LoteRepository loteRepository;
     private final DetallePedidoMapper detallePedidoMapper;
     private final PedidoService pedidoService;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public DetallePedidoResponse crear(DetallePedidoRequest request) {
@@ -47,7 +49,15 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
     @Override
     @Transactional(readOnly = true)
     public List<DetallePedidoResponse> listar() {
-        return detallePedidoRepository.findAll()
+        List<DetallePedidoEntity> detalles = detallePedidoRepository.findAllConRelaciones();
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            detalles = detalles.stream()
+                    .filter(detalle -> detalle.getPedido().getComprador() != null
+                            && idComprador.equals(detalle.getPedido().getComprador().getIdComprador()))
+                    .toList();
+        }
+        return detalles
                 .stream()
                 .map(detallePedidoMapper::toResponse)
                 .toList();
@@ -56,7 +66,9 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
     @Override
     @Transactional(readOnly = true)
     public DetallePedidoResponse buscarPorId(Long id) {
-        return detallePedidoMapper.toResponse(buscarDetalle(id));
+        DetallePedidoEntity detalle = buscarDetalle(id);
+        validarAccesoComprador(detalle.getPedido());
+        return detallePedidoMapper.toResponse(detalle);
     }
 
     @Override
@@ -121,6 +133,16 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
     private PedidoEntity buscarPedido(Long id) {
         return pedidoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado"));
+    }
+
+    private void validarAccesoComprador(PedidoEntity pedido) {
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            if (pedido.getComprador() == null
+                    || !idComprador.equals(pedido.getComprador().getIdComprador())) {
+                throw new EntityNotFoundException("Detalle de pedido no encontrado");
+            }
+        }
     }
 
     private ProductoEntity buscarProducto(Long id) {

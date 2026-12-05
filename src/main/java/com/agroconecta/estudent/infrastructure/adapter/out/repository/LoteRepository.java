@@ -18,4 +18,26 @@ public interface LoteRepository extends JpaRepository<LoteEntity, Long> {
            join fetch l.centroAcopio
            """)
     List<LoteEntity> findAllConRelaciones();
+
+    @Query("""
+           select l from LoteEntity l
+           join fetch l.producto producto
+           join fetch l.centroAcopio centro
+           where l.activo = true
+             and producto.activo = true
+             and centro.activo = true
+           """)
+    List<LoteEntity> findAllActivosParaComprador();
+
+    @Query("""
+           select l from LoteEntity l
+           join fetch l.producto producto
+           join fetch l.centroAcopio centro
+           where l.idLote = :id
+             and l.activo = true
+             and producto.activo = true
+             and centro.activo = true
+           """)
+    java.util.Optional<LoteEntity> findActivoParaComprador(
+            @org.springframework.data.repository.query.Param("id") Long id);
 }

@@ -2,6 +2,7 @@ package com.agroconecta.estudent.application.services.impl;
 
 import com.agroconecta.estudent.application.dto.request.LoteRequest;
 import com.agroconecta.estudent.application.dto.response.LoteResponse;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.LoteMapper;
 import com.agroconecta.estudent.application.services.LoteService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.CentroAcopioEntity;
@@ -26,6 +27,7 @@ public class LoteServiceImpl implements LoteService {
     private final ProductoRepository productoRepository;
     private final CentroAcopioRepository centroAcopioRepository;
     private final LoteMapper loteMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public LoteResponse crear(LoteRequest request) {
@@ -45,7 +47,10 @@ public class LoteServiceImpl implements LoteService {
     @Override
     @Transactional(readOnly = true)
     public List<LoteResponse> listar() {
-        return loteRepository.findAllConRelaciones()
+        List<LoteEntity> lotes = authenticatedBuyerService.isComprador()
+                ? loteRepository.findAllActivosParaComprador()
+                : loteRepository.findAllConRelaciones();
+        return lotes
                 .stream()
                 .map(loteMapper::toResponse)
                 .toList();
@@ -54,6 +59,11 @@ public class LoteServiceImpl implements LoteService {
     @Override
     @Transactional(readOnly = true)
     public LoteResponse buscarPorId(Long id) {
+        if (authenticatedBuyerService.isComprador()) {
+            return loteRepository.findActivoParaComprador(id)
+                    .map(loteMapper::toResponse)
+                    .orElseThrow(() -> new EntityNotFoundException("Lote no encontrado"));
+        }
         return loteMapper.toResponse(buscarLote(id));
     }
 

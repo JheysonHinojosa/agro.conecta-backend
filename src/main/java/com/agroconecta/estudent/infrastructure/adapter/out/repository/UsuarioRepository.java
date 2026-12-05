@@ -16,6 +16,9 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Long> {
     @Query("select u from UsuarioEntity u left join fetch u.rol where lower(u.username) = lower(:username)")
     Optional<UsuarioEntity> findByUsername(@Param("username") String username);
 
+    @Query("select u from UsuarioEntity u left join fetch u.comprador where lower(u.username) = lower(:username)")
+    Optional<UsuarioEntity> findByUsernameWithComprador(@Param("username") String username);
+
     @Query("select u from UsuarioEntity u left join fetch u.rol order by u.idUsuario")
     java.util.List<UsuarioEntity> findAllConRol();
 }

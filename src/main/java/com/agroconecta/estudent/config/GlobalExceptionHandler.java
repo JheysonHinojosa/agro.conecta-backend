@@ -1,5 +1,6 @@
 package com.agroconecta.estudent.config;
 
+import com.agroconecta.estudent.application.exception.FieldValidationException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +45,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> badRequest(IllegalArgumentException ex, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), req, null);
+    }
+
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<Map<String, Object>> fieldValidation(FieldValidationException ex,
+                                                               HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Error de validación", req, Map.of(ex.getField(), ex.getMessage()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

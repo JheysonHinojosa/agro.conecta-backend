@@ -35,4 +35,35 @@ public interface InventarioRepository extends JpaRepository<InventarioEntity, Lo
            join fetch i.producto
            """)
     java.util.List<InventarioEntity> findAllConRelaciones();
+
+    @Query("""
+           select i from InventarioEntity i
+           join fetch i.centroAcopio centro
+           join fetch i.producto producto
+           where centro.activo = true
+             and producto.activo = true
+             and exists (
+                 select l.idLote from LoteEntity l
+                 where l.centroAcopio.idCentroAcopio = centro.idCentroAcopio
+                   and l.producto.idProducto = producto.idProducto
+                   and l.activo = true
+             )
+           """)
+    java.util.List<InventarioEntity> findAllParaComprador();
+
+    @Query("""
+           select i from InventarioEntity i
+           join fetch i.centroAcopio centro
+           join fetch i.producto producto
+           where i.idInventario = :id
+             and centro.activo = true
+             and producto.activo = true
+             and exists (
+                 select l.idLote from LoteEntity l
+                 where l.centroAcopio.idCentroAcopio = centro.idCentroAcopio
+                   and l.producto.idProducto = producto.idProducto
+                   and l.activo = true
+             )
+           """)
+    Optional<InventarioEntity> findParaCompradorById(@Param("id") Long id);
 }

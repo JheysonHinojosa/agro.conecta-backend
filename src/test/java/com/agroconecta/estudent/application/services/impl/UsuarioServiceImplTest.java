@@ -2,6 +2,7 @@ package com.agroconecta.estudent.application.services.impl;
 
 import com.agroconecta.estudent.application.dto.request.UsuarioRequest;
 import com.agroconecta.estudent.application.dto.response.UsuarioResponse;
+import com.agroconecta.estudent.application.exception.FieldValidationException;
 import com.agroconecta.estudent.application.mapper.UsuarioMapper;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ParRolEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.UsuarioEntity;
@@ -20,6 +21,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -94,5 +96,34 @@ class UsuarioServiceImplTest {
         assertEquals("Juan Carlos", response.nombres());
         assertEquals("Pérez Gómez", response.apellidos());
         assertEquals(2, response.idRol());
+    }
+
+    @Test
+    @DisplayName("Al actualizar un Comprador sin idComprador reporta el error en ese campo")
+    void actualizar_compradorSinVinculo_reportaErrorDeCampo() {
+        UsuarioEntity existente = new UsuarioEntity();
+        existente.setIdUsuario(10L);
+        existente.setUsername("comprador");
+        existente.setEmail("comprador@example.com");
+        existente.setActivo(true);
+        ParRolEntity rol = new ParRolEntity();
+        rol.setIdRol(3);
+        rol.setCodigo("COMPRADOR");
+        rol.setNombre("Comprador");
+        existente.setRol(rol);
+
+        when(usuarioRepository.findById(10L)).thenReturn(Optional.of(existente));
+        when(parRolRepository.findById(3)).thenReturn(Optional.of(rol));
+        when(usuarioRepository.existsByUsernameAndIdUsuarioNot("comprador", 10L)).thenReturn(false);
+        when(usuarioRepository.existsByEmailAndIdUsuarioNot("comprador@example.com", 10L)).thenReturn(false);
+
+        UsuarioRequest request = new UsuarioRequest(
+                3, "comprador", "comprador@example.com", "nueva", null, null, null, true);
+
+        FieldValidationException error = assertThrows(
+                FieldValidationException.class, () -> usuarioService.actualizar(10L, request));
+
+        assertEquals("idComprador", error.getField());
+        assertEquals("El rol COMPRADOR requiere un idComprador", error.getMessage());
     }
 }

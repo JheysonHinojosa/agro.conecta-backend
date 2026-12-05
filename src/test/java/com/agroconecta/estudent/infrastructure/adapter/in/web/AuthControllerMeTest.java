@@ -1,5 +1,6 @@
 package com.agroconecta.estudent.infrastructure.adapter.in.web;
 
+import com.agroconecta.estudent.application.dto.response.AuthLoginResponse;
 import com.agroconecta.estudent.application.dto.response.AuthMeResponse;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ParRolEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.UsuarioEntity;
@@ -17,6 +18,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class AuthControllerMeTest {
@@ -93,6 +96,7 @@ class AuthControllerMeTest {
 
         ParRolEntity rol = new ParRolEntity();
         rol.setCodigo("ADMINISTRADOR");
+        rol.setNombre("Administrador");
         UsuarioEntity user = new UsuarioEntity();
         user.setIdUsuario(1L);
         user.setUsername("administrador");
@@ -107,5 +111,75 @@ class AuthControllerMeTest {
         assertEquals("administrador", response.getBody().user().username());
         assertEquals("Administrador", response.getBody().user().rol());
         assertEquals("csrf-abc", response.getBody().csrfToken());
+    }
+
+    @Test
+    void loginAcceptsAllSupportedRolesAndReturnsTheirRealNames() {
+        List<String> codes = List.of("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA");
+        List<String> names = List.of("Administrador", "Operador", "Comprador", "Analista");
+
+        for (int i = 0; i < codes.size(); i++) {
+            String roleCode = codes.get(i);
+            String roleName = names.get(i);
+            ParRolEntity rol = new ParRolEntity();
+            rol.setCodigo(roleCode);
+            rol.setNombre(roleName);
+            UsuarioEntity user = new UsuarioEntity();
+            user.setIdUsuario((long) i + 1);
+            user.setUsername("usuario" + i);
+            user.setPasswordHash("hash");
+            user.setActivo(true);
+            user.setRol(rol);
+            when(usuarioRepository.findByUsername("usuario" + i)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("clave", "hash")).thenReturn(true);
+            when(usuarioRepository.save(user)).thenReturn(user);
+
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.getSession(true);
+            AuthLoginResponse response = authController.login(
+                    new com.agroconecta.estudent.application.dto.request.AuthLoginRequest(
+                            "usuario" + i, "clave"),
+                    request
+            ).getBody();
+
+            assertNotNull(response);
+            assertEquals(roleName, response.user().rol());
+            assertEquals(codes.get(i), SecurityContextHolder.getContext().getAuthentication()
+                    .getAuthorities().stream()
+                    .filter(authority -> authority.getAuthority().equals(roleCode))
+                    .findFirst().orElseThrow().getAuthority());
+            verify(usuarioRepository).save(user);
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void meReturnsRealRoleNameForBuyerAndAnalyst() {
+        for (String[] role : List.of(
+                new String[]{"COMPRADOR", "Comprador"},
+                new String[]{"ANALISTA", "Analista"})) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            MockHttpSession session = new MockHttpSession();
+            session.setAttribute("CSRF_TOKEN", "csrf-" + role[0]);
+            SecurityContext context = new SecurityContextImpl();
+            context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                    "usuario-" + role[0], null, List.of(new SimpleGrantedAuthority(role[0]))));
+            session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+            request.setSession(session);
+
+            ParRolEntity parRol = new ParRolEntity();
+            parRol.setCodigo(role[0]);
+            parRol.setNombre(role[1]);
+            UsuarioEntity user = new UsuarioEntity();
+            user.setUsername("usuario-" + role[0]);
+            user.setActivo(true);
+            user.setRol(parRol);
+            when(usuarioRepository.findByUsername(user.getUsername())).thenReturn(Optional.of(user));
+
+            ResponseEntity<AuthMeResponse> response = authController.me(request);
+
+            assertTrue(response.getBody().authenticated());
+            assertEquals(role[1], response.getBody().user().rol());
+        }
     }
 }

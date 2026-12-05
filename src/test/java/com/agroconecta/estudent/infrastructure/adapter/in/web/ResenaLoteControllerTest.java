@@ -1,11 +1,13 @@
 package com.agroconecta.estudent.infrastructure.adapter.in.web;
 
 import com.agroconecta.estudent.application.services.impl.ResenaLoteServiceImpl;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.config.GlobalExceptionHandler;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.CompradorEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.LoteEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ParEstadoPedidoEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.PedidoEntity;
+import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ResenaLoteEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.ResenaLoteMapper;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.CompradorRepository;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.DetallePedidoRepository;
@@ -24,6 +26,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.Optional;
 
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,18 +45,21 @@ class ResenaLoteControllerTest {
     @Mock private PedidoRepository pedidoRepository;
     @Mock private DetallePedidoRepository detallePedidoRepository;
     @Mock private ResenaLoteMapper resenaMapper;
+    @Mock private AuthenticatedBuyerService authenticatedBuyerService;
 
     private MockMvc mockMvc;
+    private ResenaLoteServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        ResenaLoteServiceImpl service = new ResenaLoteServiceImpl(
+        service = new ResenaLoteServiceImpl(
                 resenaRepository,
                 loteRepository,
                 compradorRepository,
                 pedidoRepository,
                 detallePedidoRepository,
-                resenaMapper
+                resenaMapper,
+                authenticatedBuyerService
         );
         mockMvc = MockMvcBuilders.standaloneSetup(new ResenaLoteController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -94,5 +101,62 @@ class ResenaLoteControllerTest {
                 .andExpect(jsonPath("$.status").value(400));
 
         verifyNoInteractions(detallePedidoRepository, resenaRepository, resenaMapper);
+    }
+
+    @Test
+    void crear_compradorIgnoraIdCompradorDelCuerpo() throws Exception {
+        CompradorEntity compradorAutenticado = new CompradorEntity();
+        compradorAutenticado.setIdComprador(1L);
+        LoteEntity lote = new LoteEntity();
+        lote.setIdLote(1L);
+        ParEstadoPedidoEntity estado = new ParEstadoPedidoEntity();
+        estado.setCodigo("EN_TRANSITO");
+        PedidoEntity pedido = new PedidoEntity();
+        pedido.setComprador(compradorAutenticado);
+        pedido.setEstadoPedido(estado);
+
+        when(authenticatedBuyerService.isComprador()).thenReturn(true);
+        when(authenticatedBuyerService.getIdComprador()).thenReturn(1L);
+        when(loteRepository.findById(1L)).thenReturn(Optional.of(lote));
+        when(compradorRepository.findById(1L)).thenReturn(Optional.of(compradorAutenticado));
+        when(pedidoRepository.findById(3L)).thenReturn(Optional.of(pedido));
+
+        mockMvc.perform(post("/api/resena-lote")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idLote": 1,
+                                  "idComprador": 99,
+                                  "idPedido": 3,
+                                  "puntuacion": 5
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(MENSAJE_NO_ENTREGADO));
+
+        verify(compradorRepository).findById(1L);
+        verify(compradorRepository, never()).findById(99L);
+    }
+
+    @Test
+    void listar_devuelveSoloResenasDelCompradorAutenticado() {
+        CompradorEntity propio = new CompradorEntity();
+        propio.setIdComprador(1L);
+        CompradorEntity ajeno = new CompradorEntity();
+        ajeno.setIdComprador(2L);
+        ResenaLoteEntity resenaPropia = new ResenaLoteEntity();
+        resenaPropia.setComprador(propio);
+        ResenaLoteEntity resenaAjena = new ResenaLoteEntity();
+        resenaAjena.setComprador(ajeno);
+
+        when(authenticatedBuyerService.isComprador()).thenReturn(true);
+        when(authenticatedBuyerService.getIdComprador()).thenReturn(1L);
+        when(resenaRepository.findAllConRelaciones()).thenReturn(
+                java.util.List.of(resenaPropia, resenaAjena));
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, service.listar().size());
+
+        verify(resenaMapper).toResponse(resenaPropia);
+        verify(resenaMapper, never()).toResponse(resenaAjena);
     }
 }

@@ -3,6 +3,7 @@ package com.agroconecta.estudent.application.services.impl;
 import com.agroconecta.estudent.application.dto.request.CambioEstadoPedidoRequest;
 import com.agroconecta.estudent.application.dto.request.PedidoRequest;
 import com.agroconecta.estudent.application.dto.response.PedidoResponse;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.PedidoMapper;
 import com.agroconecta.estudent.application.services.PedidoService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.*;
@@ -30,6 +31,7 @@ public class PedidoServiceImpl implements PedidoService {
     private final HistorialEstadoPedidoRepository historialRepository;
     private final DetallePedidoRepository detallePedidoRepository;
     private final PedidoMapper pedidoMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public PedidoResponse crear(PedidoRequest request) {
@@ -59,7 +61,15 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional(readOnly = true)
     public List<PedidoResponse> listar() {
-        return pedidoRepository.findAllConRelaciones()
+        List<PedidoEntity> pedidos = pedidoRepository.findAllConRelaciones();
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            pedidos = pedidos.stream()
+                    .filter(pedido -> pedido.getComprador() != null
+                            && idComprador.equals(pedido.getComprador().getIdComprador()))
+                    .toList();
+        }
+        return pedidos
                 .stream()
                 .map(pedidoMapper::toResponse)
                 .toList();
@@ -68,7 +78,9 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional(readOnly = true)
     public PedidoResponse buscarPorId(Long id) {
-        return pedidoMapper.toResponse(buscarPedido(id));
+        PedidoEntity pedido = buscarPedido(id);
+        validarAccesoComprador(pedido);
+        return pedidoMapper.toResponse(pedido);
     }
 
     @Override
@@ -167,5 +179,15 @@ public class PedidoServiceImpl implements PedidoService {
     private PedidoEntity buscarPedido(Long id) {
         return pedidoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado"));
+    }
+
+    private void validarAccesoComprador(PedidoEntity pedido) {
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            if (pedido.getComprador() == null
+                    || !idComprador.equals(pedido.getComprador().getIdComprador())) {
+                throw new EntityNotFoundException("Pedido no encontrado");
+            }
+        }
     }
 }

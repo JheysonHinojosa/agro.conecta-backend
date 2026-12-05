@@ -132,6 +132,8 @@ public record BootstrapResponse(
 
     public record UsuarioBootstrapDto(
             Long id_usuario,
+            Integer id_rol,
+            Long id_comprador,
             String username,
             String email,
             String rol

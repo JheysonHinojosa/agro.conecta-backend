@@ -2,6 +2,7 @@ package com.agroconecta.estudent.application.services.impl;
 
 import com.agroconecta.estudent.application.dto.request.UsuarioRequest;
 import com.agroconecta.estudent.application.dto.response.UsuarioResponse;
+import com.agroconecta.estudent.application.exception.FieldValidationException;
 import com.agroconecta.estudent.application.mapper.UsuarioMapper;
 import com.agroconecta.estudent.application.services.UsuarioService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.CompradorEntity;
@@ -144,7 +145,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         if (esComprador) {
             if (idComprador == null) {
-                throw new IllegalArgumentException("El rol COMPRADOR requiere un idComprador");
+                throw new FieldValidationException(
+                        "idComprador", "El rol COMPRADOR requiere un idComprador");
             }
             return compradorRepository.findById(idComprador)
                     .orElseThrow(() -> new EntityNotFoundException("Comprador no encontrado"));

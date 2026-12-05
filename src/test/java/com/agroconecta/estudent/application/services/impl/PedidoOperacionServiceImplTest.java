@@ -4,11 +4,14 @@ import com.agroconecta.estudent.application.dto.request.PedidoOperacionDetalleRe
 import com.agroconecta.estudent.application.dto.request.PedidoOperacionEstadoRequest;
 import com.agroconecta.estudent.application.dto.request.PedidoOperacionRequest;
 import com.agroconecta.estudent.application.dto.response.PedidoOperacionResponse;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.*;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.DetallePedidoMapperImpl;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.HistorialEstadoPedidoMapperImpl;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.PedidoMapperImpl;
 import com.agroconecta.estudent.infrastructure.adapter.out.repository.*;
+import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +19,9 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.*;
 })
 @Import({
         PedidoOperacionServiceImpl.class,
+        AuthenticatedBuyerService.class,
         PedidoMapperImpl.class,
         DetallePedidoMapperImpl.class,
         HistorialEstadoPedidoMapperImpl.class
@@ -59,6 +66,8 @@ class PedidoOperacionServiceImplTest {
     @Autowired private ParMonedaRepository monedaRepository;
     @Autowired private ParEstadoPedidoRepository estadoRepository;
     @Autowired private ParTipoMovimientoRepository tipoMovimientoRepository;
+    @Autowired private ParRolRepository rolRepository;
+    @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private PlatformTransactionManager transactionManager;
 
@@ -75,6 +84,7 @@ class PedidoOperacionServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        SecurityContextHolder.clearContext();
         isolatedTransaction = new TransactionTemplate(transactionManager);
         isolatedTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         isolatedTransaction.executeWithoutResult(status -> {
@@ -143,6 +153,11 @@ class PedidoOperacionServiceImplTest {
         });
     }
 
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
     void crear_descuentaStockUsaPrecioDeServidorYRegistraHistorial() {
         PedidoOperacionResponse response = service.crear(request(new BigDecimal("3.25")));
@@ -163,6 +178,55 @@ class PedidoOperacionServiceImplTest {
         assertEquals(new BigDecimal("3.25"), movimientos.get(0).getCantidad());
         assertEquals(new BigDecimal("10.00"), movimientos.get(0).getStockAnterior());
         assertEquals(new BigDecimal("6.75"), movimientos.get(0).getStockPosterior());
+    }
+
+    @Test
+    void crear_compradorUsaVinculoDeSesionIgnorandoIdDelCuerpo() {
+        CompradorEntity otroComprador = new CompradorEntity();
+        otroComprador.setNombreRazonSocial("Otro comprador");
+        otroComprador.setActivo(true);
+        otroComprador = compradorRepository.saveAndFlush(otroComprador);
+        PedidoOperacionResponse pedidoAjeno = service.crear(new PedidoOperacionRequest(
+                otroComprador.getIdComprador(),
+                idCentro,
+                List.of(new PedidoOperacionDetalleRequest(idProducto, idLote, new BigDecimal("1.00"))),
+                null,
+                null
+        ));
+
+        ParRolEntity rol = new ParRolEntity();
+        rol.setCodigo("COMPRADOR");
+        rol.setNombre("Comprador");
+        rol.setActivo(true);
+        rol = rolRepository.saveAndFlush(rol);
+
+        UsuarioEntity usuario = new UsuarioEntity();
+        usuario.setUsername("comprador-sesion");
+        usuario.setEmail("comprador-sesion@example.com");
+        usuario.setPasswordHash("hash");
+        usuario.setActivo(true);
+        usuario.setRol(rol);
+        usuario.setComprador(compradorRepository.findById(idComprador).orElseThrow());
+        usuarioRepository.saveAndFlush(usuario);
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("comprador-sesion", null,
+                        List.of(new SimpleGrantedAuthority("COMPRADOR"))));
+
+        PedidoOperacionRequest request = new PedidoOperacionRequest(
+                otroComprador.getIdComprador(),
+                idCentro,
+                List.of(new PedidoOperacionDetalleRequest(idProducto, idLote, new BigDecimal("1.00"))),
+                null,
+                null
+        );
+
+        PedidoOperacionResponse response = service.crear(request);
+
+        assertEquals(idComprador, response.idComprador());
+        assertEquals(1, service.listar().size());
+        assertEquals(response.idPedido(), service.listar().get(0).idPedido());
+        assertThrows(EntityNotFoundException.class, () -> service.buscarPorId(pedidoAjeno.idPedido()));
     }
 
     @Test

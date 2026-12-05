@@ -8,6 +8,7 @@ import com.agroconecta.estudent.application.dto.response.HistorialEstadoPedidoRe
 import com.agroconecta.estudent.application.dto.response.PedidoOperacionResponse;
 import com.agroconecta.estudent.application.dto.response.PedidoResponse;
 import com.agroconecta.estudent.application.services.PedidoOperacionService;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.*;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.DetallePedidoMapper;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.HistorialEstadoPedidoMapper;
@@ -50,10 +51,37 @@ public class PedidoOperacionServiceImpl implements PedidoOperacionService {
     private final PedidoMapper pedidoMapper;
     private final DetallePedidoMapper detallePedidoMapper;
     private final HistorialEstadoPedidoMapper historialMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PedidoOperacionResponse> listar() {
+        List<PedidoEntity> pedidos = pedidoRepository.findAllConRelaciones();
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            pedidos = pedidos.stream()
+                    .filter(pedido -> pedido.getComprador() != null
+                            && idComprador.equals(pedido.getComprador().getIdComprador()))
+                    .toList();
+        }
+        return pedidos.stream().map(this::respuesta).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PedidoOperacionResponse buscarPorId(Long idPedido) {
+        PedidoEntity pedido = pedidoRepository.findById(idPedido)
+                .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado"));
+        validarAccesoComprador(pedido);
+        return respuesta(pedido);
+    }
 
     @Override
     public PedidoOperacionResponse crear(PedidoOperacionRequest request) {
-        CompradorEntity comprador = compradorRepository.findById(request.idComprador())
+        Long idComprador = authenticatedBuyerService.isComprador()
+                ? authenticatedBuyerService.getIdComprador()
+                : request.idComprador();
+        CompradorEntity comprador = compradorRepository.findById(idComprador)
                 .orElseThrow(() -> new EntityNotFoundException("Comprador no encontrado"));
         if (!comprador.isActivo()) {
             throw new IllegalArgumentException("El comprador está inactivo");
@@ -396,6 +424,16 @@ public class PedidoOperacionServiceImpl implements PedidoOperacionService {
                         .map(historialMapper::toResponse)
                         .toList();
         return PedidoOperacionResponse.from(cabecera, detalles, historial);
+    }
+
+    private void validarAccesoComprador(PedidoEntity pedido) {
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            if (pedido.getComprador() == null
+                    || !idComprador.equals(pedido.getComprador().getIdComprador())) {
+                throw new EntityNotFoundException("Pedido no encontrado");
+            }
+        }
     }
 
     private void registrarHistorial(PedidoEntity pedido, ParEstadoPedidoEntity anterior,

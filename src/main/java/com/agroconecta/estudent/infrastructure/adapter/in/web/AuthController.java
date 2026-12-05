@@ -27,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -36,6 +37,8 @@ import java.util.UUID;
 public class AuthController {
 
     private static final String ERROR_CREDENCIALES = "Usuario o contraseña incorrectos.";
+    private static final Set<String> ROLES_SOPORTADOS =
+            Set.of("ADMINISTRADOR", "OPERADOR", "COMPRADOR", "ANALISTA");
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -67,7 +70,7 @@ public class AuthController {
                 ? user.getRol().getCodigo().trim().toUpperCase(Locale.ROOT)
                 : "";
 
-        if (!"ADMINISTRADOR".equals(rolCodigo) && !"OPERADOR".equals(rolCodigo)) {
+        if (!ROLES_SOPORTADOS.contains(rolCodigo) || user.getRol().getNombre() == null) {
             log.warn("Login denegado: rol {} no autorizado para esta plataforma", rolCodigo);
             throw new BadCredentialsException(ERROR_CREDENCIALES);
         }
@@ -97,8 +100,7 @@ public class AuthController {
         user.setUltimoAcceso(OffsetDateTime.now());
         usuarioRepository.save(user);
 
-        // Mapear rol visible según el contrato del frontend ("Administrador" o "Operador")
-        String displayRol = "ADMINISTRADOR".equals(rolCodigo) ? "Administrador" : "Operador";
+        String displayRol = user.getRol().getNombre();
 
         log.info("Login exitoso para usuario: {} con rol: {}", user.getUsername(), displayRol);
 
@@ -138,7 +140,10 @@ public class AuthController {
         String rolCodigo = (user.getRol() != null && user.getRol().getCodigo() != null)
                 ? user.getRol().getCodigo().trim().toUpperCase(Locale.ROOT)
                 : "";
-        String displayRol = "ADMINISTRADOR".equals(rolCodigo) ? "Administrador" : "Operador";
+        if (!ROLES_SOPORTADOS.contains(rolCodigo) || user.getRol().getNombre() == null) {
+            return ResponseEntity.ok(AuthMeResponse.unauthenticated());
+        }
+        String displayRol = user.getRol().getNombre();
 
         return ResponseEntity.ok(AuthMeResponse.authenticated(
                 new AuthUserResponse(user.getIdUsuario(), user.getUsername(), displayRol),

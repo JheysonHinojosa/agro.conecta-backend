@@ -1,5 +1,6 @@
 package com.agroconecta.estudent.config;
 
+import com.agroconecta.estudent.application.exception.FieldValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,5 +76,19 @@ class GlobalExceptionHandlerTest {
         assertEquals("Forbidden", body.get("error"));
         assertEquals("No tienes permiso para esta operación.", body.get("message"));
         assertEquals("/api/usuario", body.get("path"));
+    }
+
+    @Test
+    @DisplayName("Error de vínculo de comprador devuelve 400 asociado al campo idComprador")
+    void fieldValidationException_devuelveErroresPorCampo() {
+        MockHttpServletRequest req = new MockHttpServletRequest("PUT", "/api/usuario/2");
+        FieldValidationException ex = new FieldValidationException(
+                "idComprador", "El rol COMPRADOR requiere un idComprador");
+
+        ResponseEntity<Map<String, Object>> response = handler.fieldValidation(ex, req);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(Map.of("idComprador", "El rol COMPRADOR requiere un idComprador"),
+                response.getBody().get("errors"));
     }
 }

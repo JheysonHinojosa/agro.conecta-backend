@@ -2,6 +2,7 @@ package com.agroconecta.estudent.application.services.impl;
 
 import com.agroconecta.estudent.application.dto.request.InventarioRequest;
 import com.agroconecta.estudent.application.dto.response.InventarioResponse;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.InventarioMapper;
 import com.agroconecta.estudent.application.services.InventarioService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.CentroAcopioEntity;
@@ -26,6 +27,7 @@ public class InventarioServiceImpl implements InventarioService {
     private final CentroAcopioRepository centroAcopioRepository;
     private final ProductoRepository productoRepository;
     private final InventarioMapper inventarioMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public InventarioResponse crear(InventarioRequest request) {
@@ -45,7 +47,10 @@ public class InventarioServiceImpl implements InventarioService {
     @Override
     @Transactional(readOnly = true)
     public List<InventarioResponse> listar() {
-        return inventarioRepository.findAll()
+        List<InventarioEntity> inventarios = authenticatedBuyerService.isComprador()
+                ? inventarioRepository.findAllParaComprador()
+                : inventarioRepository.findAll();
+        return inventarios
                 .stream()
                 .map(inventarioMapper::toResponse)
                 .toList();
@@ -54,6 +59,11 @@ public class InventarioServiceImpl implements InventarioService {
     @Override
     @Transactional(readOnly = true)
     public InventarioResponse buscarPorId(Long id) {
+        if (authenticatedBuyerService.isComprador()) {
+            return inventarioRepository.findParaCompradorById(id)
+                    .map(inventarioMapper::toResponse)
+                    .orElseThrow(() -> new EntityNotFoundException("Inventario no encontrado"));
+        }
         return inventarioMapper.toResponse(buscarInventario(id));
     }
 

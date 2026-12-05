@@ -5,6 +5,7 @@ import com.agroconecta.estudent.application.dto.request.ResenaLoteUpdateRequest;
 import com.agroconecta.estudent.application.dto.response.ResenaLoteResponse;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.ResenaLoteMapper;
 import com.agroconecta.estudent.application.services.ResenaLoteService;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.CompradorEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.LoteEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.PedidoEntity;
@@ -33,12 +34,16 @@ public class ResenaLoteServiceImpl implements ResenaLoteService {
     private final PedidoRepository pedidoRepository;
     private final DetallePedidoRepository detallePedidoRepository;
     private final ResenaLoteMapper resenaMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public ResenaLoteResponse crear(ResenaLoteRequest request) {
 
         LoteEntity lote = buscarLote(request.idLote());
-        CompradorEntity comprador = buscarComprador(request.idComprador());
+        Long idComprador = authenticatedBuyerService.isComprador()
+                ? authenticatedBuyerService.getIdComprador()
+                : request.idComprador();
+        CompradorEntity comprador = buscarComprador(idComprador);
         PedidoEntity pedido = buscarPedido(request.idPedido());
 
         if (!pedidoEntregado(pedido)) {
@@ -80,7 +85,15 @@ public class ResenaLoteServiceImpl implements ResenaLoteService {
     @Override
     @Transactional(readOnly = true)
     public List<ResenaLoteResponse> listar() {
-        return resenaRepository.findAllConRelaciones()
+        List<ResenaLoteEntity> resenas = resenaRepository.findAllConRelaciones();
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            resenas = resenas.stream()
+                    .filter(resena -> resena.getComprador() != null
+                            && idComprador.equals(resena.getComprador().getIdComprador()))
+                    .toList();
+        }
+        return resenas
                 .stream()
                 .map(resenaMapper::toResponse)
                 .toList();
@@ -89,7 +102,9 @@ public class ResenaLoteServiceImpl implements ResenaLoteService {
     @Override
     @Transactional(readOnly = true)
     public ResenaLoteResponse buscarPorId(Long id) {
-        return resenaMapper.toResponse(buscarResena(id));
+        ResenaLoteEntity resena = buscarResena(id);
+        validarAccesoComprador(resena);
+        return resenaMapper.toResponse(resena);
     }
 
     @Override
@@ -112,6 +127,16 @@ public class ResenaLoteServiceImpl implements ResenaLoteService {
     private ResenaLoteEntity buscarResena(Long id) {
         return resenaRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Reseña de lote no encontrada"));
+    }
+
+    private void validarAccesoComprador(ResenaLoteEntity resena) {
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            if (resena.getComprador() == null
+                    || !idComprador.equals(resena.getComprador().getIdComprador())) {
+                throw new EntityNotFoundException("Reseña de lote no encontrada");
+            }
+        }
     }
 
     private LoteEntity buscarLote(Long id) {

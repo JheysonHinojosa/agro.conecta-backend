@@ -4,6 +4,7 @@ import com.agroconecta.estudent.application.dto.request.HistorialEstadoPedidoReq
 import com.agroconecta.estudent.application.dto.response.HistorialEstadoPedidoResponse;
 import com.agroconecta.estudent.infrastructure.adapter.out.mapper.HistorialEstadoPedidoMapper;
 import com.agroconecta.estudent.application.services.HistorialEstadoPedidoService;
+import com.agroconecta.estudent.application.services.AuthenticatedBuyerService;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.HistorialEstadoPedidoEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.ParEstadoPedidoEntity;
 import com.agroconecta.estudent.infrastructure.adapter.out.Entity.PedidoEntity;
@@ -27,6 +28,7 @@ public class HistorialEstadoPedidoServiceImpl implements HistorialEstadoPedidoSe
     private final PedidoRepository pedidoRepository;
     private final ParEstadoPedidoRepository parEstadoPedidoRepository;
     private final HistorialEstadoPedidoMapper historialMapper;
+    private final AuthenticatedBuyerService authenticatedBuyerService;
 
     @Override
     public HistorialEstadoPedidoResponse crear(HistorialEstadoPedidoRequest request) {
@@ -46,7 +48,15 @@ public class HistorialEstadoPedidoServiceImpl implements HistorialEstadoPedidoSe
     @Override
     @Transactional(readOnly = true)
     public List<HistorialEstadoPedidoResponse> listar() {
-        return historialRepository.findAll()
+        List<HistorialEstadoPedidoEntity> historiales = historialRepository.findAllConRelaciones();
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            historiales = historiales.stream()
+                    .filter(historial -> historial.getPedido().getComprador() != null
+                            && idComprador.equals(historial.getPedido().getComprador().getIdComprador()))
+                    .toList();
+        }
+        return historiales
                 .stream()
                 .map(historialMapper::toResponse)
                 .toList();
@@ -55,7 +65,9 @@ public class HistorialEstadoPedidoServiceImpl implements HistorialEstadoPedidoSe
     @Override
     @Transactional(readOnly = true)
     public HistorialEstadoPedidoResponse buscarPorId(Long id) {
-        return historialMapper.toResponse(buscarHistorial(id));
+        HistorialEstadoPedidoEntity historial = buscarHistorial(id);
+        validarAccesoComprador(historial.getPedido());
+        return historialMapper.toResponse(historial);
     }
 
     @Override
@@ -104,6 +116,16 @@ public class HistorialEstadoPedidoServiceImpl implements HistorialEstadoPedidoSe
     private PedidoEntity buscarPedido(Long id) {
         return pedidoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Pedido no encontrado"));
+    }
+
+    private void validarAccesoComprador(PedidoEntity pedido) {
+        if (authenticatedBuyerService.isComprador()) {
+            Long idComprador = authenticatedBuyerService.getIdComprador();
+            if (pedido.getComprador() == null
+                    || !idComprador.equals(pedido.getComprador().getIdComprador())) {
+                throw new EntityNotFoundException("Historial de estado de pedido no encontrado");
+            }
+        }
     }
 
     private ParEstadoPedidoEntity buscarEstado(Integer id) {

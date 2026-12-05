@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/pedido-operacion")
 @RequiredArgsConstructor
@@ -18,6 +20,16 @@ import org.springframework.web.bind.annotation.*;
 public class PedidoOperacionController {
 
     private final PedidoOperacionService pedidoOperacionService;
+
+    @GetMapping
+    public ResponseEntity<List<PedidoOperacionResponse>> listar() {
+        return ResponseEntity.ok(pedidoOperacionService.listar());
+    }
+
+    @GetMapping("/{idPedido}")
+    public ResponseEntity<PedidoOperacionResponse> buscarPorId(@PathVariable Long idPedido) {
+        return ResponseEntity.ok(pedidoOperacionService.buscarPorId(idPedido));
+    }
 
     @PostMapping
     public ResponseEntity<PedidoOperacionResponse> crear(@Valid @RequestBody PedidoOperacionRequest request) {
