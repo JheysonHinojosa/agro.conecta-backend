@@ -83,6 +83,8 @@ public class SecurityConfig {
                                 "ROLE_ADMINISTRADOR", "ROLE_OPERADOR", "ROLE_COMPRADOR", "ROLE_ANALISTA")
                         // Gestión de usuarios: exclusiva para ADMINISTRADOR
                         .requestMatchers("/api/usuario/**").hasAnyAuthority("ADMINISTRADOR", "ROLE_ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/inventario/*/stock")
+                        .hasAnyAuthority("ADMINISTRADOR", "OPERADOR", "ROLE_ADMINISTRADOR", "ROLE_OPERADOR")
                         // COMPRADOR: lectura de datos necesarios y únicamente sus recursos transaccionales
                         .requestMatchers(HttpMethod.GET,
                                 "/api/par-*", "/api/producto/**", "/api/lote/**",

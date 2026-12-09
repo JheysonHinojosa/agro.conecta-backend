@@ -1,6 +1,7 @@
 package com.agroconecta.estudent.infrastructure.adapter.in.web;
 
 import com.agroconecta.estudent.application.dto.request.StockMinimoRequest;
+import com.agroconecta.estudent.application.dto.request.AjusteStockRequest;
 import com.agroconecta.estudent.application.dto.response.InventarioResponse;
 import com.agroconecta.estudent.application.services.InventarioService;
 import jakarta.validation.Valid;
@@ -24,5 +25,13 @@ public class InventarioExtensionController {
         log.info("Actualizando stock mínimo para inventario id: {} a {}", id, request.stockMinimo());
         InventarioResponse response = inventarioService.actualizarMinimo(id, request.stockMinimo());
         return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/{id}/stock")
+    public ResponseEntity<InventarioResponse> ajustarStock(
+            @PathVariable Long id,
+            @Valid @RequestBody AjusteStockRequest request) {
+        log.info("Ajustando stock para inventario id: {}", id);
+        return ResponseEntity.ok(inventarioService.ajustarStock(id, request));
     }
 }

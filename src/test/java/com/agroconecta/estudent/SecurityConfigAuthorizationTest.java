@@ -45,6 +45,16 @@ class SecurityConfigAuthorizationTest {
             }
         }
 
+        for (String authority : List.of("ANALISTA", "ROLE_ANALISTA", "COMPRADOR", "ROLE_COMPRADOR")) {
+            mockMvc.perform(request(HttpMethod.PATCH, "/api/inventario/1/stock")
+                            .with(user("read-only").authorities(() -> authority))
+                            .sessionAttr("CSRF_TOKEN", "test-token")
+                            .header("X-CSRF-Token", "test-token")
+                            .contentType("application/json")
+                            .content("{\"stockNuevo\":1}"))
+                    .andExpect(status().isForbidden());
+        }
+
         mockMvc.perform(request(HttpMethod.POST, "/api/auth/login")
                         .with(user("analista").authorities(
                                 () -> "ANALISTA", () -> "ROLE_ANALISTA"))
@@ -52,6 +62,25 @@ class SecurityConfigAuthorizationTest {
                         .header("X-CSRF-Token", "test-token")
                         .contentType("application/json")
                         .content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void stockAdjustmentIsAllowedOnlyForAdministratorAndOperatorAndRequiresCsrf() throws Exception {
+        for (String authority : List.of("ADMINISTRADOR", "ROLE_ADMINISTRADOR", "OPERADOR", "ROLE_OPERADOR")) {
+            mockMvc.perform(request(HttpMethod.PATCH, "/api/inventario/1/stock")
+                            .with(user("writer").authorities(() -> authority))
+                            .sessionAttr("CSRF_TOKEN", "test-token")
+                            .header("X-CSRF-Token", "test-token")
+                            .contentType("application/json")
+                            .content("{\"stockNuevo\":1}"))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(request(HttpMethod.PATCH, "/api/inventario/1/stock")
+                        .with(user("operador").authorities(() -> "OPERADOR"))
+                        .contentType("application/json")
+                        .content("{\"stockNuevo\":1}"))
                 .andExpect(status().isForbidden());
     }
 
